@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build the in-process SDK until a release includes kb_embedded_host_open.
+# Build the managed SDK until a release includes kb_application_open.
 set -euo pipefail
 
 platform=${1:?expected windows-x64 or macos-universal}
 output=${2:-output}
-revision=2436e7b378ed44127c6750aeec3c1c4a7fc5774d
+revision=b21960ab06dd43dab94281fc1746cfcfdcd029ce
 case "$platform" in
     windows-x64) python=python ;;
     macos-universal) python=python3 ;;
