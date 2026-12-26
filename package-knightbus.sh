@@ -4,9 +4,18 @@ set -euo pipefail
 
 platform=${1:?expected windows-x64 or macos-universal}
 output=${2:-output}
-revision=b21960ab06dd43dab94281fc1746cfcfdcd029ce
+revision=073e881ea09a1aeea581e4a80e40f93f7785f20b
 case "$platform" in
-    windows-x64) python=python ;;
+    windows-x64)
+        python=python
+        # Git Bash puts its hard-link utility ahead of Visual Studio's linker.
+        if [[ -n ${VCToolsInstallDir:-} && -z ${CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER:-} ]]; then
+            tools=$(cygpath -am "$VCToolsInstallDir")
+            linker="${tools%/}/bin/Hostx64/x64/link.exe"
+            [[ -f "$linker" ]] || { echo "Missing MSVC linker: $linker" >&2; exit 1; }
+            export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$linker"
+        fi
+        ;;
     macos-universal) python=python3 ;;
     *) echo "Unsupported KnightBus platform: $platform" >&2; exit 1 ;;
 esac
