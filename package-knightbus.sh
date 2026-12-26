@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the published SDK runtime, headers and redistribution notices.
+# Stage the SDK runtime, headers and redistribution notices.
 set -euo pipefail
 
 platform=${1:?expected windows-x64 or macos-universal}
@@ -8,6 +8,7 @@ version=v0.2.0-rc.2
 base="https://github.com/marcosmmb/knightbus/releases/download/$version"
 
 mkdir -p "$output"
+output=$(cd "$output" && pwd)
 if [[ -e "$output/knightbus" ]]; then
     echo "KnightBus is already staged in $output" >&2
     exit 1
@@ -28,7 +29,9 @@ stage_sdk() {
         echo "KnightBus checksum mismatch for $name" >&2
         exit 1
     fi
-    unzip -q "$archive" -d "$sdk"
+    # Git Bash on the Windows runners does not include unzip.
+    mkdir -p "$sdk"
+    (cd "$sdk" && cmake -E tar xf "$archive")
     grep -Fq '"component": "sdk"' "$sdk/release.json"
     grep -Fq "\"target\": \"$target\"" "$sdk/release.json"
     grep -Fq "\"version\": \"$version\"" "$sdk/release.json"
@@ -53,10 +56,39 @@ case "$platform" in
         cp "$work/windows-x64/lib/knightbus.dll" "$dest/lib/"
         ;;
     macos-universal)
-        stage_sdk macos-arm64 aarch64-apple-darwin 9ccd27091280c9dc0036a58e0c5013c2d5625c6a44706513bf40219698023ff5
-        stage_sdk macos-x64 x86_64-apple-darwin 9757d83e0527b1764d95346380fbf0777512f7d60e7424b22ab3b34b281cdb40
+        # Temporary source pin until the next published SDK includes storage approval.
+        revision=8cab41b45c1796da9996bf6484f07fe2d664b7f2
+        git init -q "$work/source"
+        pushd "$work/source" >/dev/null
+        git fetch --depth 1 https://github.com/marcosmmb/knightbus.git "$revision"
+        git checkout -q --detach FETCH_HEAD
+        [[ $(git rev-parse HEAD) == "$revision" ]]
+        cp crates/knightbus-ffi/include/knightbus.{h,hpp} "$dest/include/"
+        # Match the release tool's deployment target and Mach-O strip settings.
+        export MACOSX_DEPLOYMENT_TARGET=13.0 CARGO_PROFILE_RELEASE_STRIP=none
+        export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none
+        rustup component add rust-docs
+        rustup target add x86_64-apple-darwin aarch64-apple-darwin
+        for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --locked --release -p knightbus-ffi --features knightbus-sdk/mdns \
+                --target "$target" --target-dir "$work/target"
+            notices="$dest/KnightBus/$target"
+            mkdir -p "$notices"
+            cp LICENSE "$notices/"
+            # Each architecture has its own dependency closure.
+            PYTHONPATH=tools python3 - "$notices" "$target" "$revision" "$(git log -1 --format=%ct)" <<'PYTHON'
+from pathlib import Path
+import sys
+from release_inventory import inventory
+path, target, revision, epoch = sys.argv[1:]
+inventory(Path(path), "Cargo.toml", target, ["knightbus-ffi"], revision,
+          int(epoch), ("knightbus-sdk/mdns",))
+PYTHON
+        done
+        popd >/dev/null
         library="$dest/lib/libknightbus.dylib"
-        lipo -create "$work"/macos-{arm64,x64}/lib/libknightbus.dylib -output "$library"
+        lipo -create "$work"/target/{aarch64,x86_64}-apple-darwin/release/libknightbus.dylib -output "$library"
+        codesign --force --sign - "$library"
         archs=$(lipo -archs "$library")
         [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
         codesign --verify --all-architectures "$library"
