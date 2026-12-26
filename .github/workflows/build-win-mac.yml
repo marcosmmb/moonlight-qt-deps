@@ -306,6 +306,16 @@ jobs:
         run: |
           ./archive.sh
 
+      - name: Package KnightBus SDK (Windows x64)
+        if: matrix.msbuild_platform == 'x64'
+        shell: bash
+        run: bash package-knightbus.sh windows-x64
+
+      - name: Package KnightBus SDK (macOS universal)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash package-knightbus.sh macos-universal
+
       - name: Upload Artifacts
         uses: actions/upload-artifact@v6
         with:
