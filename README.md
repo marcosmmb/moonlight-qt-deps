@@ -6,8 +6,8 @@ output tree, run `bash package-knightbus.sh macos-universal` on macOS or
 `bash package-knightbus.sh windows-x64` in Git Bash on Windows. The optional
 second argument selects the output directory (default `output`).
 
-The script builds a pinned KnightBus commit with Python 3 and rustup, packages
-the runtime, headers and license notices, and combines both Mac architectures.
-Windows requires the x64 MSVC build tools and a native Python installation.
-This revision supports USB activities inside Moonlight without a separate
-KnightBus service. Native device permissions and platform drivers still apply.
+The script downloads the [KnightBus v0.2.0-rc.2 SDK](https://github.com/marcosmmb/knightbus/releases/tag/v0.2.0-rc.2)
+and verifies each archive against its pinned SHA-256 checksum before extraction.
+It packages the runtime, headers and license notices. On macOS it combines
+the Intel and Apple silicon libraries and includes notices for both architectures.
+Native USB permissions, drivers and privileged helpers may still be required.
